@@ -49,3 +49,17 @@ export async function rescheduleStay(stayId, newDate) {
 export async function fetchRescheduleHistory(stayId) {
   return parseResponse(await fetch(`/api/stays/${stayId}/reschedules`));
 }
+
+export async function completeStay(stayId, loyaltyCode = "") {
+  return parseResponse(
+    await fetch(`/api/stays/${stayId}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loyaltyCode }),
+    })
+  );
+}
+
+export async function fetchDailyReport(date) {
+  return parseResponse(await fetch(`/api/reports/daily?date=${encodeURIComponent(date)}`));
+}

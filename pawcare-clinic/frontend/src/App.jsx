@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   cancelStay,
+  completeStay,
   createStay,
+  fetchDailyReport,
   fetchHealth,
   fetchRescheduleHistory,
   fetchStays,
@@ -26,6 +28,10 @@ export default function App() {
   const [newDate, setNewDate] = useState("");
   const [historyTarget, setHistoryTarget] = useState(null);
   const [historyList, setHistoryList] = useState([]);
+  const [completeTarget, setCompleteTarget] = useState(null);
+  const [loyaltyCode, setLoyaltyCode] = useState("");
+  const [reportDate, setReportDate] = useState("2026-12-20");
+  const [dailyReport, setDailyReport] = useState(null);
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextStatus = statusFilter, nextPetName = petNameFilter) {
@@ -79,6 +85,37 @@ export default function App() {
       const data = await fetchRescheduleHistory(stay.id);
       setHistoryTarget(stay);
       setHistoryList(data.history || []);
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  function openComplete(stay) {
+    setCompleteTarget(stay);
+    setLoyaltyCode("");
+  }
+
+  async function handleCompleteSubmit(event) {
+    event.preventDefault();
+    if (!completeTarget) return;
+    try {
+      const data = await completeStay(completeTarget.id, loyaltyCode);
+      setBanner({
+        type: "ok",
+        text: `Đã hoàn tất đơn #${completeTarget.id} (Thực thu: ${data.stay.finalAmount.toLocaleString("vi-VN")} VND)`,
+      });
+      setCompleteTarget(null);
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleFetchReport(event) {
+    event.preventDefault();
+    try {
+      const data = await fetchDailyReport(reportDate);
+      setDailyReport(data);
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -177,6 +214,8 @@ export default function App() {
               <th>Số đêm</th>
               <th>Tổng tiền</th>
               <th>Phí đổi</th>
+              <th>Giảm giá</th>
+              <th>Thực thu</th>
               <th>Số lần đổi</th>
               <th>Trạng thái</th>
               <th>Thao tác</th>
@@ -193,6 +232,8 @@ export default function App() {
                 <td>{stay.nights}</td>
                 <td>{stay.totalPrice.toLocaleString("vi-VN")}</td>
                 <td>{(stay.totalFee || 0).toLocaleString("vi-VN")}</td>
+                <td>{(stay.discount || 0).toLocaleString("vi-VN")}</td>
+                <td>{(stay.finalAmount || 0).toLocaleString("vi-VN")}</td>
                 <td>{stay.rescheduleCount || 0}</td>
                 <td>{stay.status}</td>
                 <td>
@@ -204,6 +245,13 @@ export default function App() {
                         onClick={() => openReschedule(stay)}
                       >
                         Đổi ngày
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => openComplete(stay)}
+                      >
+                        Hoàn tất
                       </button>
                       <button
                         type="button"
@@ -244,6 +292,29 @@ export default function App() {
                 type="button"
                 className="secondary"
                 onClick={() => setRescheduleTarget(null)}
+              >
+                Đóng
+              </button>
+            </form>
+          </div>
+        )}
+
+        {completeTarget && (
+          <div className="card" style={{ marginTop: 12 }}>
+            <h4>
+              Hoàn tất đơn #{completeTarget.id} ({completeTarget.petName})
+            </h4>
+            <form className="filter-row" onSubmit={handleCompleteSubmit}>
+              <input
+                placeholder="Mã ưu đãi (VD: PAW10, không bắt buộc)"
+                value={loyaltyCode}
+                onChange={(e) => setLoyaltyCode(e.target.value)}
+              />
+              <button type="submit">Xác nhận hoàn tất</button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setCompleteTarget(null)}
               >
                 Đóng
               </button>
@@ -292,6 +363,42 @@ export default function App() {
             >
               Đóng lịch sử
             </button>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h3>Báo cáo theo ngày</h3>
+        <form className="filter-row" onSubmit={handleFetchReport}>
+          <input
+            type="date"
+            value={reportDate}
+            onChange={(e) => setReportDate(e.target.value)}
+            required
+          />
+          <button type="submit">Xem báo cáo</button>
+        </form>
+
+        {dailyReport && (
+          <div>
+            <p>
+              <strong>Ngày:</strong> {dailyReport.date}
+            </p>
+            <p>
+              <strong>Công suất chuồng SMALL:</strong> {dailyReport.capacity.smallBooked} đã đặt /{" "}
+              {dailyReport.capacity.smallAvailable} còn trống (trên {dailyReport.capacity.maxPerType})
+            </p>
+            <p>
+              <strong>Công suất chuồng LARGE:</strong> {dailyReport.capacity.largeBooked} đã đặt /{" "}
+              {dailyReport.capacity.largeAvailable} còn trống (trên {dailyReport.capacity.maxPerType})
+            </p>
+            <p>
+              <strong>Doanh thu ({dailyReport.revenue.completedCount} đơn hoàn tất):</strong>{" "}
+              Tổng tiền phòng {dailyReport.revenue.totalPrice.toLocaleString("vi-VN")} VND | Tổng phí
+              đổi {dailyReport.revenue.totalFee.toLocaleString("vi-VN")} VND | Tổng giảm giá{" "}
+              {dailyReport.revenue.totalDiscount.toLocaleString("vi-VN")} VND | Tổng thực thu{" "}
+              {dailyReport.revenue.totalFinalAmount.toLocaleString("vi-VN")} VND
+            </p>
           </div>
         )}
       </div>
